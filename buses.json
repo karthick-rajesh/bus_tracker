@@ -1,0 +1,20 @@
+{
+  "bus1": {
+    "route": "Campus Loop",
+    "lat": 11.0175,
+    "lon": 76.9570,
+    "stops": ["Main Gate", "Library", "Cafeteria", "Hostel"]
+  },
+  "bus2": {
+    "route": "Campus Loop",
+    "lat": 11.0185,
+    "lon": 76.9580,
+    "stops": ["Main Gate", "Library", "Cafeteria", "Hostel"]
+  },
+  "bus3": {
+    "route": "City Center",
+    "lat": 11.0130,
+    "lon": 76.9700,
+    "stops": ["Main Gate", "Bus Stand", "Market", "City Mall"]
+  }
+}

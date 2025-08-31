@@ -1,0 +1,335 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>CampusRide – College Bus Tracker</title>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet/dist/leaflet.css" />
+  <script src="https://unpkg.com/leaflet/dist/leaflet.js"></script>
+  <style>
+    body {
+      margin: 0;
+      font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+      background: #f0f4f8;
+    }
+
+    header {
+      background: #00695c;
+      color: white;
+      padding: 15px;
+      text-align: center;
+      font-size: 24px;
+      font-weight: bold;
+    }
+
+    #container {
+      display: flex;
+      height: calc(100vh - 60px);
+    }
+
+    #sidebar {
+      width: 320px;
+      background: white;
+      padding: 20px;
+      box-shadow: 2px 0px 6px rgba(0,0,0,0.1);
+      overflow-y: auto;
+    }
+
+    h3 { margin-top: 15px; color: #00695c; }
+
+    input, select, button {
+      width: 100%;
+      padding: 10px;
+      margin: 8px 0;
+      border-radius: 6px;
+      border: 1px solid #ccc;
+      box-sizing: border-box;
+    }
+
+    button {
+      background: #00695c;
+      color: white;
+      border: none;
+      cursor: pointer;
+      transition: 0.3s;
+    }
+
+    button:hover { background: #004d40; }
+
+    .card {
+      background: #e0f2f1;
+      padding: 15px;
+      margin-bottom: 20px;
+      border-radius: 10px;
+      box-shadow: 0px 2px 4px rgba(0,0,0,0.1);
+    }
+
+    #mapContainer { flex: 1; height: 100%; }
+
+    .hidden { display: none; }
+
+    .message {
+      padding: 8px;
+      margin: 8px 0;
+      border-radius: 5px;
+      text-align: center;
+      font-weight: bold;
+    }
+
+    .error { background: #ffcdd2; color: #b71c1c; }
+    .success { background: #c8e6c9; color: #1b5e20; }
+
+    #authButtons { display: flex; gap: 10px; margin-bottom: 10px; }
+    #authButtons button { flex: 1; }
+  </style>
+</head>
+<body>
+  <header>CampusRide – College Bus Tracker</header>
+
+  <div id="container">
+    <div id="sidebar">
+      <div id="authButtons">
+        <button onclick="showForm('login')">Login</button>
+        <button onclick="showForm('signup')">Signup</button>
+      </div>
+
+      <div id="loginForm" class="card hidden">
+        <h3>Login</h3>
+        <input id="loginUser" placeholder="Username">
+        <input id="loginPass" type="password" placeholder="Password">
+        <button onclick="login()">Login</button>
+      </div>
+
+      <div id="signupForm" class="card hidden">
+        <h3>Signup</h3>
+        <input id="signupUser" placeholder="Username">
+        <input id="signupPass" type="password" placeholder="Password">
+        <select id="signupRole">
+          <option value="user">User</option>
+          <option value="admin">Admin</option>
+        </select>
+        <button onclick="signup()">Signup</button>
+      </div>
+
+      <div id="app" class="hidden">
+        <h3 id="welcome"></h3>
+
+        <div id="adminPanel" class="card hidden">
+          <h4>Add Bus</h4>
+          <input id="busRoute" placeholder="Route Name">
+          <input id="busLat" placeholder="Latitude">
+          <input id="busLon" placeholder="Longitude">
+          <button onclick="addBus()">Add Bus</button>
+        </div>
+
+        <div id="routePanel" class="card">
+          <h4>Find Buses</h4>
+          <input id="startStop" placeholder="Start Stop">
+          <input id="endStop" placeholder="End Stop">
+          <button onclick="findBuses()">Search</button>
+          <div id="busResults"></div>
+        </div>
+      </div>
+
+      <div id="message" class="message hidden"></div>
+    </div>
+
+    <div id="mapContainer">
+      <div id="map" style="height: 100%;"></div>
+    </div>
+  </div>
+
+<script>
+let role = null, map, markers = {};
+const busStops = {
+  "Campus Loop":[
+    {name:"Main Gate", lat:11.0168, lon:76.9558},
+    {name:"Library", lat:11.0175, lon:76.9570},
+    {name:"Cafeteria", lat:11.0185, lon:76.9580},
+    {name:"Hostel", lat:11.0190, lon:76.9590}
+  ],
+  "City Center":[
+    {name:"Main Gate", lat:11.0168, lon:76.9558},
+    {name:"Bus Stand", lat:11.0130, lon:76.9700},
+    {name:"Market", lat:11.0100, lon:76.9750},
+    {name:"City Mall", lat:11.0080, lon:76.9800}
+  ]
+};
+
+// Show login/signup forms
+function showForm(form) {
+  document.getElementById('loginForm').classList.add('hidden');
+  document.getElementById('signupForm').classList.add('hidden');
+  if(form==='login') document.getElementById('loginForm').classList.remove('hidden');
+  if(form==='signup') document.getElementById('signupForm').classList.remove('hidden');
+  clearMessage();
+}
+
+// Show messages
+function showMessage(msg, type='success') {
+  const div = document.getElementById('message');
+  div.innerText = msg;
+  div.className = `message ${type}`;
+  div.classList.remove('hidden');
+  setTimeout(()=>{div.classList.add('hidden')}, 3000);
+}
+
+function clearMessage() {
+  const div = document.getElementById('message');
+  div.classList.add('hidden');
+  div.innerText='';
+}
+
+// --- API Calls ---
+function signup() {
+  fetch("/signup", {
+    method:"POST", headers:{"Content-Type":"application/json"},
+    body: JSON.stringify({
+      username: document.getElementById("signupUser").value,
+      password: document.getElementById("signupPass").value,
+      role: document.getElementById("signupRole").value
+    })
+  })
+  .then(r=>r.json())
+  .then(data=>{
+    if(data.error) showMessage(data.error,'error');
+    else showMessage(data.message,'success');
+    document.getElementById("signupUser").value='';
+    document.getElementById("signupPass").value='';
+  })
+  .catch(err=>showMessage('Signup failed','error'));
+}
+
+function login() {
+  fetch("/login", {
+    method:"POST", headers:{"Content-Type":"application/json"},
+    body: JSON.stringify({
+      username: document.getElementById("loginUser").value,
+      password: document.getElementById("loginPass").value
+    })
+  })
+  .then(r=>r.json())
+  .then(data=>{
+    if(data.role){
+      role=data.role;
+      document.getElementById("authButtons").style.display="none";
+      document.getElementById("loginForm").classList.add('hidden');
+      document.getElementById("signupForm").classList.add('hidden');
+      document.getElementById("app").classList.remove('hidden');
+      document.getElementById("welcome").innerText="Welcome, "+role;
+      if(role==="admin") document.getElementById("adminPanel").classList.remove('hidden');
+      initMap();
+      document.getElementById("loginUser").value='';
+      document.getElementById("loginPass").value='';
+    } else showMessage('Login failed','error');
+  })
+  .catch(err=>showMessage('Login failed','error'));
+}
+
+function addBus() {
+  fetch("/add_bus", {
+    method:"POST", headers:{"Content-Type":"application/json"},
+    body: JSON.stringify({
+      route:document.getElementById("busRoute").value,
+      lat:parseFloat(document.getElementById("busLat").value),
+      lon:parseFloat(document.getElementById("busLon").value)
+    })
+  })
+  .then(r=>r.json())
+  .then(data=>{
+    if(data.error) showMessage(data.error,'error');
+    else showMessage(data.message,'success');
+    document.getElementById("busRoute").value='';
+    document.getElementById("busLat").value='';
+    document.getElementById("busLon").value='';
+  })
+  .catch(err=>showMessage('Add bus failed','error'));
+}
+
+// --- Map ---
+function initMap(){
+  map=L.map('map').setView([11.0168,76.9558],13);
+  L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19}).addTo(map);
+
+  for(const route in busStops){
+    busStops[route].forEach(stop=>{
+      L.circleMarker([stop.lat,stop.lon],{radius:6,color:"blue",fillOpacity:0.7})
+        .bindPopup(`<b>${stop.name}</b><br>(${route})`).addTo(map);
+    });
+  }
+  loadBuses();
+  setInterval(loadBuses,3000);
+}
+
+function loadBuses(){
+  fetch("/buses")
+  .then(r=>r.json())
+  .then(data=>{
+    for(const [bus,info] of Object.entries(data)){
+      if(!markers[bus]){
+        const marker=L.marker([info.lat,info.lon],{draggable:role==="admin"})
+          .addTo(map)
+          .bindPopup(getPopup(bus,info));
+        if(role==="admin"){
+          marker.on('dragend',e=>{
+            const pos=marker.getLatLng();
+            updateBus(bus,{lat:pos.lat, lon:pos.lng});
+          });
+        }
+        markers[bus]=marker;
+      } else {
+        markers[bus].setLatLng([info.lat,info.lon]).setPopupContent(getPopup(bus,info));
+      }
+    }
+  });
+}
+
+function getPopup(bus,info){
+  let html=`<b>${info.route}</b><br>Lat:${info.lat.toFixed(5)}, Lon:${info.lon.toFixed(5)}`;
+  if(role==="admin") html+=`<br><button onclick="deleteBus('${bus}')">Delete Bus</button>`;
+  return html;
+}
+
+function updateBus(bus,data){
+  fetch(`/update_bus/${bus}`,{
+    method:"PUT",
+    headers:{"Content-Type":"application/json"},
+    body: JSON.stringify(data)
+  }).then(r=>r.json()).then(data=>{
+    if(data.error) showMessage(data.error,'error');
+    else showMessage(data.message,'success');
+  }).catch(err=>showMessage('Update failed','error'));
+}
+
+function deleteBus(bus){
+  fetch(`/delete_bus/${bus}`,{method:"DELETE"})
+    .then(r=>r.json()).then(data=>{
+      if(data.error) showMessage(data.error,'error');
+      else showMessage(data.message,'success');
+    }).catch(err=>showMessage('Delete failed','error'));
+  if(markers[bus]){ map.removeLayer(markers[bus]); delete markers[bus]; }
+}
+
+// --- Find buses ---
+function findBuses(){
+  const start=document.getElementById("startStop").value;
+  const end=document.getElementById("endStop").value;
+
+  fetch(`/available_buses?start=${encodeURIComponent(start)}&end=${encodeURIComponent(end)}`)
+    .then(r=>r.json())
+    .then(data=>{
+      let html="";
+      if(data.length===0) html="No buses found for this route.";
+      else data.forEach(bus=>{
+        html+=`<b>${bus.bus_id}</b> (${bus.route}) - Next arrival: ${bus.eta_minutes} min<br>`;
+      });
+      document.getElementById("busResults").innerHTML=html;
+
+      // Clear input fields
+      document.getElementById("startStop").value = "";
+      document.getElementById("endStop").value = "";
+    });
+}
+</script>
+</body>
+</html>
